@@ -2,29 +2,154 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>XLSX Filter</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spreadsheet Column Filter</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('spreadsheet-filter-theme');
+        var theme = saved === 'dark' || saved === 'light'
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/themes.css" />
+  <link rel="stylesheet" href="./styles/base.css" />
+  <link rel="stylesheet" href="./styles/components.css" />
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js" defer></script>
+  <script type="module" src="./src/main.js"></script>
 </head>
 <body>
-  <div class="container">
-    <h1>Spreadsheet Column Filter</h1>
-    <input type="file" id="fileInput" accept=".xlsx, .csv" />
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div id="brandIcon" class="brand__mark" aria-hidden="true"></div>
+        <div class="brand__text">
+          <h1 class="brand__title">Spreadsheet Column Filter</h1>
+          <p class="brand__subtitle">Selecione, reordene e exporte colunas de planilhas XLSX, XLS e CSV por aba</p>
+        </div>
+      </div>
 
-    <label for="columnAdd"><strong>Add Column:</strong></label><br>
-    <select id="columnAdd"></select>
+      <button id="themeToggleBtn" type="button" class="btn" aria-pressed="false" aria-label="Ativar modo escuro">
+        <span>Modo escuro</span>
+      </button>
+    </header>
 
-    <ul id="columnList"></ul>
-
-    <button id="exportBtn">📥 Export preview to XLSX</button>
-
-    <div class="table-wrapper">
-      <table id="previewTable"></table>
+    <div id="statusBanner" class="status-banner is-hidden" role="alert" aria-live="polite">
+      <div class="status-banner__content">
+        <span id="statusBannerIcon" aria-hidden="true"></span>
+        <span id="statusBannerMessage"></span>
+      </div>
+      <button id="statusBannerDismiss" type="button" class="icon-btn" aria-label="Fechar aviso"></button>
     </div>
-  </div>
 
-  <script src="script.js"></script>
+    <section class="upload-section" aria-label="Importação de planilha">
+      <input type="file" id="fileInput" class="sr-only" accept=".xlsx,.xls,.csv" />
+
+      <div id="uploadDropzone" class="upload-zone">
+        <div id="uploadZoneIcon" class="upload-zone__icon" aria-hidden="true"></div>
+        <h2 class="upload-zone__title">Arraste uma planilha para cá ou selecione um arquivo</h2>
+        <p class="upload-zone__hint">Processamento local no navegador, com suporte a múltiplas abas e visualização virtualizada.</p>
+        <button id="uploadBrowseBtn" type="button" class="btn btn--primary">Selecionar planilha</button>
+        <span class="upload-zone__formats">Formatos aceitos: .xlsx, .xls, .csv</span>
+      </div>
+
+      <div id="uploadLoading" class="upload-loading is-hidden" role="status" aria-live="polite">
+        <span id="uploadLoadingIcon" aria-hidden="true"></span>
+        <span>Processando planilha e indexando abas...</span>
+      </div>
+
+      <div id="fileBar" class="file-bar is-hidden">
+        <div class="file-bar__info">
+          <div id="fileBarIcon" class="file-bar__badge" aria-hidden="true"></div>
+          <div class="file-bar__meta">
+            <div id="fileBarName" class="file-bar__name"></div>
+            <div id="fileBarStats" class="file-bar__stats"></div>
+          </div>
+        </div>
+        <button id="changeFileBtn" type="button" class="btn">Trocar arquivo</button>
+      </div>
+    </section>
+
+    <nav id="sheetTabsWrapper" class="sheet-tabs-wrapper is-hidden" aria-label="Abas da planilha">
+      <span class="sheet-tabs__label">
+        <span id="sheetTabsLabelIcon" aria-hidden="true"></span>
+        <span>Abas</span>
+      </span>
+      <div id="sheetTabsList" class="sheet-tabs" role="tablist" aria-label="Selecionar aba da planilha"></div>
+    </nav>
+
+    <main id="workspaceSection" class="workspace-grid is-hidden">
+      <aside class="panel" aria-label="Gerenciador de colunas">
+        <div class="panel__header">
+          <div class="panel__title-group">
+            <span id="columnManagerIcon" aria-hidden="true"></span>
+            <div>
+              <h2 class="panel__title">Colunas</h2>
+              <p id="columnManagerCount" class="panel__subtitle">0 de 0 ativas</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel__body">
+          <div class="column-select-wrap">
+            <label for="columnAddSelect" class="field-label">Adicionar coluna</label>
+            <select id="columnAddSelect" class="select-input"></select>
+          </div>
+
+          <div class="column-bulk-actions">
+            <button id="selectAllColumnsBtn" type="button" class="btn btn--ghost btn--sm">Todas</button>
+            <button id="clearColumnsBtn" type="button" class="btn btn--ghost btn--sm">Limpar</button>
+          </div>
+
+          <p id="columnEmptyNote" class="column-empty-note is-hidden">
+            Nenhuma coluna selecionada nesta aba. Adicione uma coluna acima ou clique em Todas.
+          </p>
+
+          <ul id="columnList" class="column-list" aria-label="Colunas selecionadas em ordem de exibição"></ul>
+        </div>
+      </aside>
+
+      <section class="panel" aria-label="Preview dos dados">
+        <div class="panel__header">
+          <div class="panel__title-group">
+            <span id="previewIcon" aria-hidden="true"></span>
+            <div>
+              <h2 id="previewTitle" class="panel__title">Preview</h2>
+              <p id="previewMeta" class="panel__subtitle">0 linhas · 0 colunas</p>
+            </div>
+          </div>
+
+          <div class="preview-actions">
+            <button id="exportActiveBtn" type="button" class="btn btn--primary btn--sm" disabled>Exportar aba</button>
+            <button id="exportAllBtn" type="button" class="btn btn--sm is-hidden" disabled>Exportar todas</button>
+          </div>
+        </div>
+
+        <div id="previewEmptyState" class="preview-empty-state is-hidden">
+          <div id="previewEmptyIcon" class="preview-empty-state__icon" aria-hidden="true"></div>
+          <h3 id="previewEmptyTitle" class="preview-empty-state__title"></h3>
+          <p id="previewEmptyDesc" class="preview-empty-state__desc"></p>
+          <button id="previewEmptyActionBtn" type="button" class="btn btn--primary btn--sm is-hidden">Selecionar todas as colunas</button>
+        </div>
+
+        <div id="virtualViewport" class="virtual-table-viewport is-hidden" tabindex="0" aria-label="Tabela virtualizada de dados">
+          <table id="previewTable" class="data-table"></table>
+        </div>
+
+        <div id="previewFooter" class="preview-footer is-hidden">
+          <span id="previewWindowInfo"></span>
+          <span id="previewDomInfo"></span>
+        </div>
+      </section>
+    </main>
+  </div>
 </body>
 </html>
